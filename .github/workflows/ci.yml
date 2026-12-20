@@ -1,0 +1,23 @@
+name: OpsTrack CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - run: docker compose up --build --wait --wait-timeout 60
+      - run: curl -fsS http://127.0.0.1:3000/health
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down

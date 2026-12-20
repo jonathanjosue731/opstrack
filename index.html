@@ -1,0 +1,55 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpsTrack · Flota</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#152e42;font:15px system-ui}header{background:#102d41;color:white;padding:21px 6%;font-size:21px;font-weight:750}header span{color:#60e3c4}small{font:13px system-ui;color:#597183}header small{float:right;color:#ace6df;margin-top:6px}main{max-width:1030px;margin:40px auto;padding:0 18px}h1{letter-spacing:-1px}section,article,form{display:flex;gap:14px;align-items:center;flex-wrap:wrap}section>div,article,form{background:white;border:1px solid #dae4ea;padding:20px;border-radius:12px}section>div{flex:1;min-width:110px}b{display:block;font-size:32px}form{margin:22px 0}input,select,button{padding:11px;border:1px solid #ccd8df;border-radius:7px;font:inherit;max-width:100%;background:white;color:inherit}input,article div{flex:1;min-width:160px}button{cursor:pointer;background:#07665d;color:white;border:none;font-weight:600}button:hover{background:#124539}article{margin:10px 0;overflow-wrap:anywhere}strong{display:block;margin:6px 0}em{font:600 13px system-ui;color:#175e7b;background:#e9f5fc;padding:6px 11px;border-radius:20px}.high{color:#a03918;background:#fff0e6}#error{color:#aa3212}
+</style>
+<header><span>≋</span> OpsTrack <small>LAB LOCAL · v0.1.0</small></header>
+<main><small>FLOTA DE DEMOSTRACIÓN</small><h1>Incidencias de mantenimiento</h1>
+<section><div>Abiertas<b id="opened">–</b></div><div>Prioridad alta abiertas<b id="urgent">–</b></div><div>Cerradas<b id="done">–</b></div></section>
+<form id="create"><select name="asset" aria-label="Equipo" required></select><input name="title" required minlength="5" maxlength="180" placeholder="Describe la falla" aria-label="Descripción"><select name="priority" aria-label="Prioridad"><option>Media</option><option>Alta</option><option>Baja</option></select><button>+ Registrar</button></form>
+<p role="alert" id="error"></p><select id="filter" aria-label="Estado"><option>Todas</option><option>Abiertas</option><option>Cerradas</option></select><div id="list"></div></main>
+<script>
+const $ = id=>document.getElementById(id)
+async function refresh(path,body){
+  $('error').textContent=''
+  try {
+    if(path){
+      const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      if(!res.ok) throw Error((await res.json()).error)
+      if(body.title) $('create').reset()
+    }
+    const {assets,items}=await (await fetch('/api/incidents')).json()
+    const field=$('create').elements.asset
+    if(!field.length) assets.forEach(a=>field.add(new Option(a,a)))
+    const open=items.filter(i=>!i.closed)
+    $('opened').textContent=open.length
+    $('urgent').textContent=open.filter(i=>i.priority==='Alta').length
+    $('done').textContent=items.length-open.length
+    $('list').replaceChildren()
+    for(const i of items){
+      const state=$('filter').value
+      if(state!=='Todas' && (state==='Cerradas')!==Boolean(i.closed)) continue
+      const row=document.createElement('article')
+      row.innerHTML='<div><small></small><strong></strong><small></small></div><em></em>'
+      row.querySelector('small').textContent='#'+i.id+' · '+i.asset+' · '+i.created+' UTC'
+      row.querySelector('strong').textContent=i.title
+      row.querySelector('small:last-child').textContent=i.closed?'Cerrada · '+i.closed+' UTC · '+i.resolution:'Abierta'
+      row.querySelector('em').textContent=i.priority
+      if(i.priority==='Alta'&&!i.closed) row.querySelector('em').className='high'
+      if(!i.closed){
+        const button=document.createElement('button')
+        button.textContent='Cerrar'
+        button.onclick=()=>{
+          const resolution=prompt('¿Cómo se resolvió la falla?')
+          if(resolution!==null) refresh('/api/incidents/'+i.id+'/close',{resolution})
+        }
+        row.append(button)
+      }
+      $('list').append(row)
+    }
+    if(!$('list').children.length) $('list').textContent='Sin incidencias para este filtro.'
+  }catch(e){$('error').textContent=e.message}
+}
+$('create').onsubmit=e=>{e.preventDefault();refresh('/api/incidents',Object.fromEntries(new FormData(e.target)))}
+$('filter').onchange=()=>refresh()
+refresh()
+</script></html>
