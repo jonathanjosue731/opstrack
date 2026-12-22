@@ -1,23 +1,49 @@
 name: OpsTrack CI
+
 on:
   pull_request:
+    branches: [main]
   push:
     branches: [main]
+
 permissions:
   contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js environment
+        uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm test
-      - run: docker compose up --build --wait --wait-timeout 60
-      - run: curl -fsS http://127.0.0.1:3000/health
-      - if: failure()
-        run: docker compose logs
-      - if: always()
+
+      - name: Run automated tests
+        run: npm test
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+
+      - name: Build Docker image
+        run: docker compose build
+
+      - name: Start application containers
+        run: docker compose up --wait --wait-timeout 60
+
+      - name: Verify application health
+        run: curl -fsS http://127.0.0.1:3000/health
+
+      - name: Collect container diagnostics
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs
+
+      - name: Cleanup environment
+        if: always()
         run: docker compose down
